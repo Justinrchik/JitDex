@@ -748,6 +748,7 @@ select {
     font-style:italic;
     font-size:1.2em;
     color:var(--muted);
+    margin-bottom: 0rem;
 }
 .detail-meta {
     display:flex;
