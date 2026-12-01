@@ -9,7 +9,7 @@ public sealed class AnimalDescriptionService(HttpClient http, IConfiguration con
 {
     public async Task<AnimalIdentification> DescribeAsync(byte[] jpeg, CancellationToken cancellation)
     {
-        var key = configuration[ConfigurationKeys.Gemini];
+        var key = ConfigurationKeys.Read(configuration, ConfigurationKeys.Gemini);
         if (string.IsNullOrWhiteSpace(key))
             throw new InvalidOperationException("Gemini descriptions are unavailable. Configure GEMINI_KEY on the server.");
 

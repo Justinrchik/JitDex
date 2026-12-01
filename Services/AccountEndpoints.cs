@@ -44,8 +44,7 @@ internal static class AccountEndpoints
             return Error("input");
 
         var configuration = ctx.RequestServices.GetRequiredService<IConfiguration>();
-        var connectionString = configuration.GetConnectionString(ConfigurationKeys.UserDatabase)
-            ?? configuration[ConfigurationKeys.UserDatabase];
+        var connectionString = ConfigurationKeys.Read(configuration, ConfigurationKeys.UserDatabase);
         if (string.IsNullOrWhiteSpace(connectionString)) return StorageError("missing-config");
 
         Guid id;
