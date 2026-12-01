@@ -1,0 +1,96 @@
+@page "/jits/{Id}"
+@implements IAsyncDisposable
+@inject JournalState Journal
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+<PageTitle>@(_sighting?.DisplayName ?? "Jit not found") | JitDex</PageTitle>
+<a class="back-link" href="jits"><Icon Name="back" /> Back to your Jits</a>
+@if (_sighting is { } item)
+{
+    <article class="detail-layout">
+        <div class="detail-image"><img src="@item.ImageUrl" alt="@(item.IsExample ? $"Example Jit: {item.Name}" : "Your captured Jit photo")" /></div>
+        <div class="detail-copy"><span class="entry-kind">@(item.IsExample ? "Example entry" : "Your sighting")</span>
+            <h1>@item.DisplayName</h1>
+            @if (item.ScientificName.Length > 0) { <p class="scientific-name">@item.ScientificName</p> }
+            <div class="detail-meta"><span>Observed</span><time datetime="@item.CapturedAt.ToString("yyyy-MM-dd")">@item.CapturedAt.ToString("dd MMMM yyyy")</time></div>
+            @if (!string.IsNullOrWhiteSpace(item.Description)) { <h2>A closer look</h2><p class="description">@item.Description</p> }
+            <div class="detail-actions">
+                @if (!string.IsNullOrWhiteSpace(item.Description))
+                {
+                    <button class="button primary" @onclick="Listen"><Icon Name="sound" /> Listen to description</button>
+                }
+                @if (!item.IsExample)
+                {
+                    <a class="button secondary" href="@item.ImageUrl" download="@item.FileName">Download photo</a>
+                    <button class="button secondary" disabled="@_removing" @onclick="() => Remove(item)">@(_removing ? "Removing..." : "Remove Jit")</button>
+                }
+            </div>
+            @if (_removeError) { <p role="alert">Could not remove this Jit. Try again.</p> }
+            @if (_speechMessage is not null) { <p class="small muted" role="status">@_speechMessage</p> }
+        </div>
+    </article>
+}
+else if (_loadError)
+{
+    <p role="alert">Could not load the saved photo. <button class="text-link" @onclick="LoadPhoto">Retry</button></p>
+}
+else
+{
+    <section class="empty-state"><Icon Name="collection" /><h1>This Jit isn't here.</h1><p>Check your collection or sign in to the account that saved this photo.</p><a class="button primary" href="camera">New Jit sighting <Icon Name="arrow" /></a></section>
+}
+
+@code {
+    [Parameter] public string? Id { get; set; }
+    private bool _loadError;
+    private Sighting? _sighting;
+    private IJSObjectReference? _speech;
+    private string? _speechMessage;
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_speech is not null) await _speech.InvokeVoidAsync("stopSpeaking");
+        _speechMessage = null;
+        await LoadPhoto();
+    }
+    private async Task LoadPhoto()
+    {
+        _loadError = false;
+        _sighting = Journal.Find(Id);
+        if (_sighting is not null) return;
+        try { await Journal.LoadAsync(); _sighting = Journal.Find(Id); }
+        catch { _loadError = true; }
+    }
+    private bool _removing, _removeError;
+    private async Task Remove(Sighting item)
+    {
+        if (_removing) return;
+        _removing = true;
+        _removeError = false;
+        try
+        {
+            if (await Journal.ConfirmRemovalAsync(item, JS)) Navigation.NavigateTo("jits");
+        }
+        catch { _removeError = true; }
+        finally { _removing = false; }
+    }
+    private async Task Listen()
+    {
+        try
+        {
+            _speech ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/journal.js");
+            var supported = await _speech.InvokeAsync<bool>("speak", _sighting!.Description, Journal.SpeechRate / 100d);
+            _speechMessage = supported ? "Playing description. Select Listen again to restart." : "Speech playback isn't available in this browser.";
+        }
+        catch (JSException) { _speechMessage = "Speech playback could not start. Please try again."; }
+    }
+    public async ValueTask DisposeAsync()
+    {
+        if (_speech is null) return;
+        try
+        {
+            await _speech.InvokeVoidAsync("stopSpeaking");
+            await _speech.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

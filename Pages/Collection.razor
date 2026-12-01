@@ -1,0 +1,136 @@
+@page "/jits"
+@implements IDisposable
+@inject JournalState Journal
+@inject IJSRuntime JS
+@inject AnimalDescriptionService Descriptions
+
+<PageTitle>My Jits | JitDex</PageTitle>
+<div class="page-heading">
+    <div><h1>My Jits</h1></div>
+    <a class="button primary" href="camera"><Icon Name="camera" /> Add a Jit</a>
+</div>
+<div class="collection-toolbar">
+    <div class="segmented" role="group" aria-label="Jit collection view">
+        <button class="@(!_examples ? "selected" : "")" aria-pressed="@(!_examples)" @onclick="ShowMine">My Jits <span>@Journal.Sightings.Count</span></button>
+        <button class="@(_examples ? "selected" : "")" aria-pressed="@_examples" @onclick="ShowExamples">Examples <span>3</span></button>
+    </div>
+    <a class="text-link" href="leaderboard"><Icon Name="trophy" /> Leaderboard <Icon Name="arrow" /></a>
+</div>
+@if (_loadError && !_examples)
+{
+    <p class="notice error" role="alert">Could not load your saved photos. <button class="text-link" @onclick="LoadPhotos">Retry</button></p>
+}
+else if (_examples || Journal.Sightings.Count > 0)
+{
+    <div class="collection-subhead">
+    <label class="search-field"><Icon Name="search" /><span class="sr-only">Search Jits</span><input type="search" placeholder="Search by name or date" @bind="_search" @bind:event="oninput" /></label></div>
+    @if (!Visible.Any())
+    {
+        <div class="empty-state compact"><Icon Name="search" /><h2>No Jits found</h2><p>Try another name or date.</p><button class="button secondary" @onclick="() => _search = string.Empty">Clear search</button></div>
+    }
+    else
+    {
+        <div class="sighting-grid">
+            @foreach (var item in Visible)
+            {
+                <article class="sighting-card" @key="item.Id"><a href="@($"jits/{item.Id}")">
+                    <div class="card-image"><img src="@item.ImageUrl" alt="@(item.IsExample ? $"Example Jit: {item.Name}" : "Your captured Jit photo")" loading="lazy" /></div>
+                    <div class="card-copy"><h2>@item.DisplayName</h2><time class="card-date" datetime="@item.CapturedAt.ToString("yyyy-MM-dd")">@item.CapturedAt.ToString("dd MMM yyyy")</time><div class="card-foot"><span>@(item.IsExample ? item.ScientificName : (item.ImageUrl.StartsWith("blob:") ? "Guest photo" : "Saved photo"))</span><Icon Name="arrow" /></div></div>
+                </a>
+                @if (string.IsNullOrWhiteSpace(item.Description) || item.NeedsName)
+                {
+                    <div class="card-copy"><button class="button secondary" disabled="@(_busy is not null)" @onclick="() => Describe(item)">@(_busy == item.Id ? "Describing..." : item.NeedsName ? "Identify animal" : "Describe")</button>
+                    </div>
+                }
+                @if (!item.IsExample && !string.IsNullOrWhiteSpace(item.Description))
+                {
+                    var expanded = _expanded.Contains(item.Id);
+                    var longDescription = item.Description.Length > PreviewLength;
+                    <div class="card-copy">
+                        <p id="description-@item.Id">@(longDescription && !expanded ? Preview(item.Description) : item.Description)</p>
+                        @if (longDescription)
+                        {
+                            <button class="text-link" aria-expanded="@(expanded ? "true" : "false")" aria-controls="description-@item.Id" @onclick="() => ToggleDescription(item.Id)">@(expanded ? "Show less" : "Show more")</button>
+                        }
+                    </div>
+                }
+                @if (_failed == item.Id) { <p class="card-copy" role="alert">@_error</p> }
+                </article>
+            }
+        </div>
+    }
+}
+else
+{
+    <section class="empty-state"><h2>No Jits yet</h2><p>Take a photo to start your collection, or browse the Examples tab.</p></section>
+}
+
+@code {
+    private CancellationTokenSource? _active;
+    public void Dispose() => _active?.Cancel();
+
+    private const int PreviewLength = 120;
+    private readonly HashSet<string> _expanded = [];
+
+    private static string Preview(string text)
+    {
+        int end = text.LastIndexOf(' ', PreviewLength);
+        if (end <= 0) end = char.IsHighSurrogate(text[PreviewLength - 1]) ? PreviewLength - 1 : PreviewLength;
+        return text[..end].TrimEnd() + "…";
+    }
+
+    private void ToggleDescription(string id)
+    {
+        if (!_expanded.Remove(id)) _expanded.Add(id);
+    }
+    private bool _loadError;
+    private string? _busy, _failed, _error;
+    protected override Task OnInitializedAsync() => LoadPhotos();
+    private async Task LoadPhotos()
+    {
+        try { await Journal.LoadAsync(); _loadError = false; }
+        catch { _loadError = true; }
+    }
+    private async Task Describe(Sighting item)
+    {
+        if (_busy is not null || (!string.IsNullOrWhiteSpace(item.Description) && !item.NeedsName)) return;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        _active = timeout;
+        var token = timeout.Token;
+        _busy = item.Id;
+        _failed = null;
+        var failureMessage = "Could not read this image to send it to Gemini. Refresh the collection and try again.";
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", token, "./js/photoCapture.js");
+            await using var image = await module.InvokeAsync<IJSStreamReference>("descriptionImage", token, item.ImageUrl);
+            await using var stream = await image.OpenReadStreamAsync(4 * 1024 * 1024, token);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, token);
+            failureMessage = "The server could not complete the Gemini request. Check its internet connection and try again.";
+            var description = await Descriptions.DescribeAsync(buffer.ToArray(), token);
+            failureMessage = "Gemini described the photo, but JitDex could not save the description to image storage.";
+            await Journal.SetDescriptionAsync(item, description, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            _failed = item.Id;
+            _error = "Description timed out after 30 seconds. You can try again.";
+        }
+        catch (Exception ex)
+        {
+            _failed = item.Id;
+            _error = ex is InvalidOperationException && ex.Message.StartsWith("Gemini")
+                ? ex.Message : failureMessage;
+        }
+        finally { _active = null; _busy = null; }
+    }
+    private bool _examples;
+    private string _search = "";
+
+    private IEnumerable<Sighting> Visible => (_examples ? JournalState.Examples : Journal.Sightings)
+        .Where(s => _search.Length == 0 || $"{s.DisplayName} {s.ScientificName} {s.CapturedAt:dd MMM yyyy}".Contains(_search, StringComparison.OrdinalIgnoreCase));
+    private void ShowMine() { _examples = false; _search = ""; }
+    private void ShowExamples() { _examples = true; _search = ""; }
+}
+
