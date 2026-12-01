@@ -9,6 +9,25 @@ public sealed class AnimalDescriptionService(HttpClient http, IConfiguration con
 {
     public async Task<AnimalIdentification> DescribeAsync(byte[] jpeg, CancellationToken cancellation)
     {
+        try { return await RequestDescriptionAsync(jpeg, cancellation); }
+        catch (HttpRequestException ex)
+        {
+            var message = ex.HttpRequestError switch
+            {
+                HttpRequestError.NameResolutionError => "Gemini's hostname could not be resolved by the server.",
+                HttpRequestError.SecureConnectionError => "Gemini's secure connection could not be established. Check the server's certificate and proxy settings.",
+                _ => $"Gemini request failed during HTTP transport ({ex.HttpRequestError}). Try again."
+            };
+            throw new InvalidOperationException(message, ex);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException("Gemini returned an unreadable description. Try Describe again.", ex);
+        }
+    }
+
+    private async Task<AnimalIdentification> RequestDescriptionAsync(byte[] jpeg, CancellationToken cancellation)
+    {
         var key = configuration[ConfigurationKeys.Gemini];
         if (string.IsNullOrWhiteSpace(key))
             throw new InvalidOperationException("Gemini descriptions are unavailable. Configure GEMINI_KEY on the server.");
@@ -82,6 +101,8 @@ public sealed class AnimalDescriptionService(HttpClient http, IConfiguration con
                 .Select(p => p.TryGetProperty("text", out var text) ? text.GetString() : null)).Trim();
             if (description.Length > 0)
             {
+                if (description.StartsWith("```") && description.EndsWith("```") && description.IndexOf('\n') is var newline && newline >= 3)
+                    description = description[(newline + 1)..^3].Trim();
                 var entry = JsonSerializer.Deserialize<AnimalIdentification>(description, JsonSerializerOptions.Web);
                 if (entry?.Name?.Trim() is { Length: > 0 and <= 100 } name &&
                     entry.Description?.Trim() is { Length: > 0 and <= 1000 } body)

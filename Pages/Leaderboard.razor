@@ -1,6 +1,8 @@
 @page "/leaderboard"
 @implements IDisposable
 @inject LeaderboardService Rankings
+@inject ILogger<Leaderboard> Logger
+@inject IHostEnvironment Environment
 
 <PageTitle>Leaderboard | JitDex</PageTitle>
 <a class="back-link" href="jits"><Icon Name="back" /> Back to your Jits</a>
@@ -31,7 +33,7 @@
             <tbody>
                 @foreach (var entry in _entries)
                 {
-                    <tr><td>@entry.Rank</td><th scope="row">@entry.Name</th><td>@entry.Count</td></tr>
+                    <tr><td>@entry.Rank</td><th scope="row"><a class="text-link" href="profiles/@entry.Id">@entry.Name</a></th><td>@entry.Count</td></tr>
                 }
             </tbody>
         </table>
@@ -66,3 +68,4 @@
         _lifetime.Dispose();
     }
 }
+

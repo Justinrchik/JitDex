@@ -16,7 +16,7 @@ public sealed class PhotoStore(IConfiguration configuration)
     public static Guid? Owner(ClaimsPrincipal user) =>
         user.Identity?.IsAuthenticated == true && Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
-    public async Task SaveAsync(Guid owner, Guid id, string fileName, byte[] bytes, CancellationToken token)
+    public async Task SaveAsync(Guid owner, Guid id, string fileName, byte[] bytes, CancellationToken token, AnimalIdentification? identification = null)
     {
         var mime = bytes.Length >= 12 ? bytes switch
         {
@@ -35,6 +35,11 @@ public sealed class PhotoStore(IConfiguration configuration)
             Metadata = new Dictionary<string, string> { ["filename"] = Encode(Path.GetFileName(fileName)) },
             Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All }
         };
+        if (identification is not null)
+        {
+            options.Metadata["name"] = Encode(identification.Name);
+            options.Metadata["description"] = Encode(identification.Description);
+        }
         try { await blob.UploadAsync(BinaryData.FromBytes(bytes), options, token); }
         catch (RequestFailedException ex) when (ex.ErrorCode == "BlobAlreadyExists" || ex.Status == 412) { }
     }
@@ -60,12 +65,12 @@ public sealed class PhotoStore(IConfiguration configuration)
         return count;
     }
 
-    public async Task<List<Sighting>> ListAsync(Guid owner)
+    public async Task<List<Sighting>> ListAsync(Guid owner, CancellationToken token = default)
     {
         var container = Container(owner);
         var items = new List<Sighting>();
-        if (!await container.ExistsAsync()) return items;
-        await foreach (var blob in container.GetBlobsAsync(new GetBlobsOptions { Traits = BlobTraits.Metadata }))
+        if (!await container.ExistsAsync(token)) return items;
+        await foreach (var blob in container.GetBlobsAsync(new GetBlobsOptions { Traits = BlobTraits.Metadata }, cancellationToken: token))
         {
             if (!Guid.TryParseExact(blob.Name, "N", out _)) continue;
             var name = Decode(blob.Metadata, "name");
@@ -95,6 +100,11 @@ public sealed class PhotoStore(IConfiguration configuration)
     public async Task<IResult> ReadAsync(Guid id, HttpContext context)
     {
         if (Owner(context.User) is not Guid owner) return Results.Unauthorized();
+        return await ReadAsync(owner, id, context);
+    }
+
+    public async Task<IResult> ReadAsync(Guid owner, Guid id, HttpContext context)
+    {
         try
         {
             var data = (await Container(owner).GetBlobClient(id.ToString("N"))
