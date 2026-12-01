@@ -49,11 +49,14 @@ jobs:
           name: .net-app
       
       - name: Login to Azure
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_2E614D44B0234F859F362A0223D297F4 }}
           tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_E9C0E30718FB404E80206AF2F4355ADF }}
           subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_AEC7FD6D90CE44A096AD3AD5D9F0CD8E }}
+          # Azure CLI can occasionally return an empty subscription list during OIDC login.
+          # azure/login still selects the supplied subscription afterward.
+          allow-no-subscriptions: true
 
       - name: Deploy to Azure Web App
         id: deploy-to-webapp
