@@ -107,7 +107,7 @@ else
             await using var stream = await image.OpenReadStreamAsync(4 * 1024 * 1024, token);
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer, token);
-            failureMessage = "The server could not complete the Gemini request. Check its internet connection and try again.";
+            failureMessage = "Could not process this photo description. Try Describe again.";
             var description = await Descriptions.DescribeAsync(buffer.ToArray(), token);
             failureMessage = "Gemini described the photo, but JitDex could not save the description to image storage.";
             await Journal.SetDescriptionAsync(item, description, token);

@@ -1,0 +1,78 @@
+@page "/profiles/{Id:guid}"
+@inject LeaderboardService Rankings
+@implements IDisposable
+
+<PageTitle>@(_profile?.Name ?? "Explorer profile") | JitDex</PageTitle>
+<a class="back-link" href="leaderboard"><Icon Name="back" /> Back to leaderboard</a>
+@if (_loading)
+{
+    <p role="status">Loading profile...</p>
+}
+else if (_failed)
+{
+    <p role="alert">Couldn’t load this profile.</p>
+    <button class="button secondary" @onclick="LoadAsync">Try again</button>
+}
+else if (_profile is { } profile)
+{
+    <section class="profile-card">
+        <span class="profile-avatar"><Icon Name="account" /></span>
+        <h1>@profile.Name</h1>
+        <div class="profile-total"><strong>@profile.Jits.Count</strong><span>Saved Jits</span></div>
+    </section>
+    @if (profile.Jits.Count == 0)
+    {
+        <p>This explorer has no saved Jits yet.</p>
+    }
+    else
+    {
+        <div class="sighting-grid">
+            @foreach (var jit in profile.Jits)
+            {
+                <article class="sighting-card" @key="jit.Id">
+                    <div class="card-image"><img src="@($"profiles/{Id}/photos/{jit.Id}")" alt="@jit.DisplayName" loading="lazy" /></div>
+                    <div class="card-copy">
+                        <h2>@jit.DisplayName</h2>
+                        <time class="card-date" datetime="@jit.CapturedAt.ToString("yyyy-MM-dd")">@jit.CapturedAt.ToString("dd MMM yyyy")</time>
+                        @if (!string.IsNullOrWhiteSpace(jit.Description)) { <p>@jit.Description</p> }
+                    </div>
+                </article>
+            }
+        </div>
+    }
+}
+else
+{
+    <h1>Explorer not found</h1>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private (string Name, List<Sighting> Jits)? _profile;
+    private CancellationTokenSource? _request;
+    private bool _loading, _failed;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _request?.Cancel();
+        using var request = new CancellationTokenSource();
+        _request = request;
+        _loading = true;
+        _failed = false;
+        try
+        {
+            var profile = await Rankings.GetProfileAsync(Id, request.Token);
+            if (!request.IsCancellationRequested) _profile = profile;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch { if (!request.IsCancellationRequested) _failed = true; }
+        finally
+        {
+            if (_request == request) { _loading = false; _request = null; }
+        }
+    }
+
+    public void Dispose() => _request?.Cancel();
+}

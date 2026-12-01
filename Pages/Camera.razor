@@ -2,6 +2,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject PhotoStore Photos
+@inject AnimalDescriptionService Descriptions
 @inject JournalState Journal
 @inject NavigationManager Navigation
 
@@ -33,7 +34,8 @@
     <aside class="capture-aside">
         @if (_photo is not null)
         {
-            <h2>Your photo</h2>
+            <h2>@(_identification?.Name ?? "Your photo")</h2>
+            @if (_identification is not null) { <p>@_identification.Description</p> }
             <div class="stacked-actions"><button class="button primary" @onclick="KeepPhoto" disabled="@Unavailable"><Icon Name="check" /> Keep photo</button><button class="button secondary" @onclick="OpenCamera" disabled="@Unavailable"><Icon Name="camera" /> Retake photo</button><a class="text-link" href="@_photo.Url" download="@_photo.Name">Download a copy <Icon Name="arrow" /></a></div>
             <p class="small muted"><AuthorizeView><Authorized>Kept photos are saved to your account.</Authorized><NotAuthorized>Guest photos remain in this tab only.</NotAuthorized></AuthorizeView></p>
         }
@@ -51,6 +53,7 @@
     private ElementReference _video, _uploadInput;
     private IJSObjectReference? _module;
     private PhotoPreview? _photo;
+    private AnimalIdentification? _identification;
     private CameraDevice[] _devices = [];
     private Guid _photoId;
     private readonly CancellationTokenSource _lifetime = new();
@@ -101,25 +104,26 @@
     {
         _status = "Taking picture...";
         var result = await _module!.InvokeAsync<CaptureResult>("capturePhoto", _video);
-        _error = result.Error;
-        if (result.Photo is not null && !_disposed)
-        {
-            await ReplacePhoto(result.Photo);
-            await StopCamera();
-        }
+        await PreviewAndDescribe(result);
     });
 
     private Task UploadPhoto(ChangeEventArgs _) => Run(async () =>
     {
         _status = "Preparing preview...";
         var result = await _module!.InvokeAsync<CaptureResult>("createPreview", _uploadInput, _video);
+        await PreviewAndDescribe(result);
+    });
+
+    private async Task PreviewAndDescribe(CaptureResult result)
+    {
         _error = result.Error;
         if (result.Photo is not null && !_disposed)
         {
             await ReplacePhoto(result.Photo);
             await StopCamera();
+            await DescribeCapture(result.Photo.Url);
         }
-    });
+    }
 
     private async Task Run(Func<Task> action)
     {
@@ -131,9 +135,37 @@
         finally { _busy = false; }
     }
 
+    private async Task DescribeCapture(string url)
+    {
+        _status = "Describing your Jit...";
+        StateHasChanged();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            var token = timeout.Token;
+            await using var image = await _module!.InvokeAsync<IJSStreamReference>("descriptionImage", token, url);
+            await using var stream = await image.OpenReadStreamAsync(4 * 1024 * 1024, token);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, token);
+            _identification = await Descriptions.DescribeAsync(buffer.ToArray(), token);
+        }
+        catch (OperationCanceledException) when (_disposed) { }
+        catch (OperationCanceledException) { _error = "Description timed out. You can keep the photo and retry from My Jits."; }
+        catch (InvalidOperationException ex) when (ex.Message.StartsWith("Gemini"))
+        {
+            _error = ex.Message;
+        }
+        catch (Exception)
+        {
+            _error = "Could not describe this photo. You can keep it and retry from My Jits.";
+        }
+    }
+
     private async Task ReplacePhoto(PhotoPreview photo)
     {
         await ClearPhoto();
+        _identification = null;
         _photo = photo;
         _photoId = Guid.NewGuid();
     }
@@ -158,7 +190,7 @@
                 await using var stream = await image.OpenReadStreamAsync(PhotoStore.MaxBytes, token);
                 using var buffer = new MemoryStream();
                 await stream.CopyToAsync(buffer, token);
-                await Photos.SaveAsync(owner, _photoId, _photo.Name, buffer.ToArray(), token);
+                await Photos.SaveAsync(owner, _photoId, _photo.Name, buffer.ToArray(), token, _identification);
                 if (_disposed) return;
                 await ClearPhoto();
             }
@@ -173,7 +205,7 @@
         {
             await _module!.InvokeVoidAsync("keepPreview", _video, _photo.Url);
             if (_disposed) return;
-            Journal.Keep(_photo.Url, _photo.Name);
+            Journal.Keep(_photo.Url, _photo.Name, _identification?.Description, _identification?.Name);
             _photo = null;
         }
         await StopCamera();

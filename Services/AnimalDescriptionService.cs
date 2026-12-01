@@ -82,6 +82,8 @@ public sealed class AnimalDescriptionService(HttpClient http, IConfiguration con
                 .Select(p => p.TryGetProperty("text", out var text) ? text.GetString() : null)).Trim();
             if (description.Length > 0)
             {
+                if (description.StartsWith("```") && description.EndsWith("```") && description.IndexOf('\n') is var newline && newline >= 3)
+                    description = description[(newline + 1)..^3].Trim();
                 var entry = JsonSerializer.Deserialize<AnimalIdentification>(description, JsonSerializerOptions.Web);
                 if (entry?.Name?.Trim() is { Length: > 0 and <= 100 } name &&
                     entry.Description?.Trim() is { Length: > 0 and <= 1000 } body)

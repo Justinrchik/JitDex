@@ -43,6 +43,7 @@ app.UseAntiforgery();
 app.MapAccounts();
 app.MapGet("/photos/{id:guid}", (Guid id, HttpContext ctx, PhotoStore store) => store.ReadAsync(id, ctx)).RequireAuthorization();
 
+app.MapGet("/profiles/{owner:guid}/photos/{id:guid}", (Guid owner, Guid id, HttpContext ctx, PhotoStore store) => store.ReadAsync(owner, id, ctx));
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

@@ -51,9 +51,9 @@ public sealed class JournalState(Microsoft.AspNetCore.Components.Authorization.A
         _sightings.RemoveAll(s => s.Id == item.Id);
     }
 
-    public Sighting Keep(string imageUrl, string fileName, string? description = null)
+    public Sighting Keep(string imageUrl, string fileName, string? description = null, string? name = null)
     {
-        var sighting = new Sighting(Guid.NewGuid().ToString("N"), "Unidentified Jit", "", imageUrl,
+        var sighting = new Sighting(Guid.NewGuid().ToString("N"), name ?? "Unidentified Jit", "", imageUrl,
             description ?? "",
             DateTimeOffset.Now, false, fileName);
         _sightings.Insert(0, sighting);

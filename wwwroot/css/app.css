@@ -1354,3 +1354,5 @@ select {
     .collection-toolbar > .segmented { flex:1 1 100%; }
     .collection-toolbar .segmented button { flex:1; }
 }
+
+.button.secondary.remove-jit:is(:hover, :focus-visible):enabled { background: #b42318; border-color: #b42318; color: white; }
