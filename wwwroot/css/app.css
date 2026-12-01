@@ -157,7 +157,7 @@ p {
     width:16px;
 }
 .page-content {
-    padding-block:9rem 6rem;
+    padding-block:1rem 6rem;
     flex:1;
 }
 .page-content:focus {
