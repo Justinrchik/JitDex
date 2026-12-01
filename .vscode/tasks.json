@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Watch JitDexServer",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["watch", "--project", "JitDexServer.csproj", "run", "--launch-profile", "https"],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "DOTNET_USE_POLLING_FILE_WATCHER": "1",
+          "DOTNET_WATCH_RESTART_ON_RUDE_EDIT": "1"
+        }
+      },
+      "problemMatcher": []
+    }
+  ]
+}

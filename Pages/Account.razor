@@ -1,0 +1,65 @@
+@page "/account"
+@page "/account/settings"
+@page "/account/stats"
+@inject JournalState Journal
+@inject NavigationManager Navigation
+
+<PageTitle>@Title | JitDex</PageTitle>
+@if (Section == "account/stats") { <a class="back-link" href="account"><Icon Name="back" /> Back to account</a> }
+<div class="page-heading"><div><h1>@Title</h1>@if (Section == "account/stats") { <p class="muted">@Subtitle</p> }</div></div>
+<div class="account-layout @(Section != "account/stats" ? "settings-layout" : "")">
+    @if (Section == "account/stats")
+    {
+    <aside class="profile-card"><span class="profile-avatar"><Icon Name="account" /></span><AuthorizeView><Authorized><h2>@context.User.Identity?.Name</h2></Authorized><NotAuthorized><h2>Guest</h2><p class="muted">You're exploring as a guest.</p></NotAuthorized></AuthorizeView><div class="profile-total"><strong>@(_statsUnavailable ? "Unavailable" : Journal.Sightings.Count.ToString())</strong><span>Jit sightings</span></div><AuthorizeView><NotAuthorized><a class="text-link" href="signup">Create an account <Icon Name="arrow" /></a></NotAuthorized></AuthorizeView></aside>
+    }
+    <section class="account-content" aria-label="@Title">
+    @if (Section != "account/stats")
+    {
+        <AuthorizeView>
+            <Authorized><div class="account-session"><p>Signed in as <strong>@context.User.Identity?.Name</strong></p>
+                <form method="post" action="auth/logout"><AntiforgeryToken /><button class="button secondary" type="submit">Log out</button></form></div>
+            </Authorized>
+            <NotAuthorized><div class="account-session"><a class="button primary" href="login">Log in</a><a class="button secondary" href="signup">Create an account</a></div></NotAuthorized>
+        </AuthorizeView>
+        <div class="settings-list">
+            <label class="setting-row">
+                <strong>Larger text</strong>
+                <input type="checkbox" role="switch" @bind="Journal.LargeText" @bind:after="Journal.NotifyChanged" />
+            </label>
+            <label class="setting-row">
+                <strong>Higher contrast</strong>
+                <input type="checkbox" role="switch" @bind="Journal.HighContrast" @bind:after="Journal.NotifyChanged" />
+            </label>
+            <div class="setting-row">
+                <label for="speech-rate"><strong>Reading speed</strong><small>@(Journal.SpeechRate == 100 ? "Normal" : $"{Journal.SpeechRate}%")</small></label>
+                <input id="speech-rate" type="range" min="60" max="140" step="10" @bind="Journal.SpeechRate" @bind:event="oninput" aria-valuetext="@(Journal.SpeechRate == 100 ? "Normal" : $"{Journal.SpeechRate}% of normal speed")" />
+            </div>
+        </div>
+        <p class="small muted">Changes apply automatically in this tab.</p>
+    }
+    else
+    {
+        <h2>Jit sightings</h2><div class="stat-grid"><div><span class="eyebrow">Saved sightings</span><strong>@(_statsUnavailable ? "Unavailable" : Journal.Sightings.Count.ToString())</strong></div><div><span class="eyebrow">Identified species</span><strong aria-label="Not available">—</strong></div></div><p class="small muted">Example entries aren't included in your stats.</p><a class="text-link" href="jits">Visit your Jits <Icon Name="arrow" /></a>
+    }
+    </section>
+</div>
+
+@code {
+    private bool _statsUnavailable;
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Section != "account/stats") return;
+        try { await Journal.LoadAsync(); _statsUnavailable = false; }
+        catch { _statsUnavailable = true; }
+    }
+    private string Section => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+    private string Title => Section switch { "account/settings" => "Settings", "account/stats" => "Your discoveries", _ => "Settings" };
+    private string Subtitle => Section switch { "account/settings" => "Make yourself at home.", "account/stats" => "A journal built one encounter at a time.", _ => "A place for your discoveries and preferences." };
+}
+
+
+
+
+
+
+

@@ -1,0 +1,20 @@
+@page "/"
+<PageTitle>JitDex</PageTitle>
+<section class="journal-cover">
+    <h1>Your Jit<br />field journal</h1>
+    <div>
+        <p class="lead">Photograph the animals you spot, identify them, and keep a record of each sighting.</p>
+        <div class="actions">
+            <a class="button primary" href="camera"><Icon Name="camera" /> Take a photo</a>
+            <a class="button secondary" href="jits">My Jits</a>
+        </div>
+        <AuthorizeView>
+            <NotAuthorized>
+                <p class="cover-account"><a href="login">Log in</a> or <a href="signup">create an account</a></p>
+            </NotAuthorized>
+        </AuthorizeView>
+    </div>
+</section>
+
+
+

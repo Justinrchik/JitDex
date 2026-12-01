@@ -1,0 +1,55 @@
+@page "/login"
+@page "/signup"
+
+@inject NavigationManager Navigation
+
+<PageTitle>@(IsSignup ? "Create account" : "Log in") | JitDex</PageTitle>
+<section class="auth-layout">
+    <div class="form-card"><span class="brand-mark"><Icon /></span><h1>@(IsSignup ? "Create your account" : "Log in")</h1><p class="muted">@(IsSignup ? "Start your own Jit field journal." : "Return to your field journal.")</p>
+
+        @if (ErrorMessage is not null) { <p role="alert">@ErrorMessage</p> }
+        <form method="post" action="@(IsSignup ? "auth/signup" : "auth/login")">
+            <AntiforgeryToken />
+            @if (IsSignup)
+            {
+                <div class="field"><label for="display-name">Display name (optional)</label><input id="display-name" name="displayName" maxlength="60" autocomplete="nickname" /></div>
+            }
+            <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" /></div>
+            <div class="field"><label for="password">Password @(IsSignup ? "(at least 12 characters)" : "")</label>
+                <div class="password-field"><input id="password" name="password" type="@(_showPassword ? "text" : "password")" required minlength="@(IsSignup ? 12 : 1)" maxlength="256" autocomplete="@(IsSignup ? "new-password" : "current-password")" />
+                <button type="button" @onclick="() => _showPassword = !_showPassword">@(_showPassword ? "Hide" : "Show")</button></div>
+            </div>
+            <button type="submit" class="button primary full-width">@(IsSignup ? "Create account" : "Log in") <Icon Name="arrow" /></button>
+        </form>
+        <p class="small auth-switch">@(IsSignup ? "Already have an account?" : "New to JitDex?") <a href="@(IsSignup ? "login" : "signup")">@(IsSignup ? "Log in" : "Create account")</a></p>
+        <a class="text-link" href="jits">Explore without an account <Icon Name="arrow" /></a>
+    </div>
+</section>
+
+@code {
+    private bool IsSignup => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/') == "signup";
+    private bool _showPassword;
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+    private string? ErrorMessage => Error switch
+    {
+        "input" => "Check your email and password and try again.",
+        "login" => "Email or password is incorrect.",
+        "signup" => "Could not create this account. If you already have an account, log in.",
+        "missing-config" => "JitDexServer could not find CONNECTION_STRING in its configuration.",
+        "db-format" => "Check CONNECTION_STRING. Use the ADO.NET connection string for your Azure SQL database.",
+        "db-auth" => "Azure SQL rejected the database login. Check the username and password in CONNECTION_STRING.",
+        "db-permission" => "The database role needs access to the accounts table. If it is missing, run Database/accounts.sql as the schema owner.",
+        "db-name" => "Azure SQL could not open the configured database. Check Initial Catalog and database access.",
+        "db-schema" => "Check that the account database has the schema defined in Database/accounts.sql.",
+        "db-firewall" => "Azure SQL blocked network access. Check the server networking settings for this connection.",
+        "db-dns" => "The SQL server name could not be resolved. Compare the Server hostname with the server name in Azure.",
+        "db-connect-timeout" => "Opening the Azure SQL connection timed out. Test port 1433 from the computer running JitDexServer.",
+        "db-query-timeout" => "Azure SQL connected, but the account operation timed out. Check for a blocked query.",
+        "db-refused" => "The SQL connection was refused. Verify the Server hostname and port.",
+        "db-connect" => "Could not connect to Azure SQL. Check the host, port, network access, and SSL settings.",
+        "db-server" => "Azure SQL reported an error processing the account request. Check the database server logs.",
+        "storage" => "Accounts are temporarily unavailable. Please try again later.",
+        _ => null
+    };
+    protected override void OnParametersSet() => _showPassword = false;
+}
