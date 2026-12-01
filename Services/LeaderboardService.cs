@@ -43,7 +43,7 @@ public sealed class LeaderboardService(IConfiguration configuration, PhotoStore 
     private async Task<List<(Guid Id, string Name)>> ReadAccountsAsync(CancellationToken token, Guid? profileId = null)
     {
         var accounts = new List<(Guid Id, string Name)>();
-        await using (var db = new SqlConnection(configuration[ConfigurationKeys.UserDatabase]))
+        await using (var db = new SqlConnection(ConfigurationKeys.Read(configuration, ConfigurationKeys.UserDatabase)))
         {
             await db.OpenAsync(token);
             using var command = db.CreateCommand();

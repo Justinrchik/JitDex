@@ -9,26 +9,7 @@ public sealed class AnimalDescriptionService(HttpClient http, IConfiguration con
 {
     public async Task<AnimalIdentification> DescribeAsync(byte[] jpeg, CancellationToken cancellation)
     {
-        try { return await RequestDescriptionAsync(jpeg, cancellation); }
-        catch (HttpRequestException ex)
-        {
-            var message = ex.HttpRequestError switch
-            {
-                HttpRequestError.NameResolutionError => "Gemini's hostname could not be resolved by the server.",
-                HttpRequestError.SecureConnectionError => "Gemini's secure connection could not be established. Check the server's certificate and proxy settings.",
-                _ => $"Gemini request failed during HTTP transport ({ex.HttpRequestError}). Try again."
-            };
-            throw new InvalidOperationException(message, ex);
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidOperationException("Gemini returned an unreadable description. Try Describe again.", ex);
-        }
-    }
-
-    private async Task<AnimalIdentification> RequestDescriptionAsync(byte[] jpeg, CancellationToken cancellation)
-    {
-        var key = configuration[ConfigurationKeys.Gemini];
+        var key = ConfigurationKeys.Read(configuration, ConfigurationKeys.Gemini);
         if (string.IsNullOrWhiteSpace(key))
             throw new InvalidOperationException("Gemini descriptions are unavailable. Configure GEMINI_KEY on the server.");
 

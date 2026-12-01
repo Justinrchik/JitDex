@@ -10,7 +10,8 @@ public sealed class PhotoStore(IConfiguration configuration)
 {
     public const int MaxBytes = 15 * 1024 * 1024;
     private BlobContainerClient Container(Guid owner) =>
-        new(configuration[ConfigurationKeys.ImageStorage] ?? throw new InvalidOperationException("Image storage is not configured."),
+        new(ConfigurationKeys.Read(configuration, ConfigurationKeys.ImageStorage)
+            ?? throw new InvalidOperationException("Image storage is not configured."),
             $"jitdex-{owner:N}");
 
     public static Guid? Owner(ClaimsPrincipal user) =>
